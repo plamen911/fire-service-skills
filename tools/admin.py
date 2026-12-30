@@ -50,8 +50,8 @@ Fire Service: инструментите `keys`, `staff_update` и `samples_save
 
 Как се добавя потребител: 1) има ли го в списъка на служителите (`staff get`) – ако не, `staff add`;
 2) `key add "Име Фамилия"` – името точно както е в колоната ime_kratko; 3) дай му адреса от
-отговора – той го слага в Customize → Connectors → Add custom connector („No sign-in“) и
-добавя плъгина от Customize → Plugins → Add marketplace.
+отговора – той го слага в Plugins → Add → Add custom connector („No sign-in“) и
+добавя плъгина от Plugins → Add → Add marketplace.
 """
 import argparse
 import base64

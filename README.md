@@ -36,14 +36,15 @@
 правят веднъж, на claude.ai в браузър (на компютър или телефон); после всичко работи и в
 приложението на телефона.
 
-1. **Плъгинът.** Customize → Plugins → Add → Add marketplace → напиши
+1. **Плъгинът.** Plugins (claude.ai/plugins; преди – Customize) → Add → Add marketplace → напиши
    `plamen911/fire-service-skills` → Sync. Остави включено „Sync automatically“ – така
-   промените идват сами. В Plugins се появява „Fire service“, а в Skills – скиловете му.
-   Ако в Customize няма „Plugins“ (по помощната страница на Claude плъгините са за платените
+   промените идват сами. Ръчно обновяване: Plugins → `plamen911/fire-service-skills` → „Check for updates“,
+   после нов разговор (започнатият остава със старата версия). В Plugins се появява „Fire service“, а в Skills – скиловете му.
+   Ако няма страница „Plugins“ (по помощната страница на Claude плъгините са за платените
    планове), кажи на администратора – той ще ти даде скиловете като отделни файлове за
    Settings → Capabilities → Skills. Тогава промените не идват сами.
 2. **Изпълнение на код.** Settings → Capabilities → включи „Code execution and file creation“.
-3. **Конекторът с личния ключ.** Customize → Connectors → Add custom connector:
+3. **Конекторът с личния ключ.** Plugins → Add → Add custom connector:
    име `Fire Service`, а за адрес – **личният адрес**, който си получил от администратора
    (започва с `https://n8n.fire-expert.uk/webhook/fire-mcp?key=`). Authentication: „No sign-in“.
    Адресът е като парола – не го давай на друг.
