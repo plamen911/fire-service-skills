@@ -19,6 +19,7 @@ smetka.json:
   "delo_vid": "ДП",                        // ДП / НОХД / гр.дело / адм.дело / изп.дело
   "naznachena_s": "постановление за назначаване на експертиза",
                                            // по съдебно дело – „определение на съда“
+  "vazlozhena_na": "12.01.2027",           // датата на възлагане (на постановлението или определението) – по нея е ставката
   "delo_no": "1234/2025",
   "po_opisa_na": "РП – Плевен",
   "izvarshena_ot": "Иван Петров",            // име и фамилия на експерта (без бащино)
@@ -40,12 +41,13 @@ smetka.json:
   "date": "25.09.2026"
 }
 
-Сумите се смятат по формулите на шаблона (ставка = 3,5 % × 620,20 EUR на час, режийни 10 %
-от труда, консумативи по единични цени), а общата сума се изписва словом. Жълтото
+Сумите се смятат по формулите на шаблона (ставка на час = 3,5 % × минималната работна
+заплата към датата на възлагане – чл. 24, ал. 1 от Наредбата, таблицата MRZ; режийни 10 % от труда, консумативи по единични цени), а общата сума се изписва словом. Жълтото
 оцветяване на полетата за попълване се изчиства. .xlsx не изисква нищо допълнително; .xls (само при изрично
 искане) изисква LibreOffice (soffice).
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -64,7 +66,12 @@ from docx_common import stamp, typo  # noqa: E402  (the common typography rules;
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "assets", "smetka_template.xlsx")
 
-RATE = 0.035 * 620.2          # E11 – the same formula stands in the template; the test compares the two
+# Minimum monthly wage, EUR, by the year the expertise was ASSIGNED (чл. 24, ал. 1 of the Наредба: 3,5 % of the
+# wage „към датата на възлагане на експертизата“) – not the year of the сметка. Add a row when the new
+# ПМС is published; the template's E11 holds the newest year (the test compares the two).
+# 2026: 620,20; 2027: 660 (ПМС № 235/29.10.2026 г., ДВ, бр. 100/2026 г.).
+MRZ = {2026: 620.2, 2027: 660}
+PERCENT = 3.5
 NUMBERS = ("pages", "copies", "hours", "a4_bw", "a4_color", "a3_bw", "hours_weekend", "hours_holiday", "complex_addon")
 
 # Данните на експерта по подразбиране (_shared/profile.md); другият експерт подава своите.
@@ -140,6 +147,37 @@ def amount_words(total):
 
 
 # ---------- сметка ----------
+def _date(value, key):
+    """дд.мм.гггг (with or without „г.“) or гггг-мм-дд."""
+    s = re.sub(r"\s*г\.?$", "", str(value).strip())
+    for f in ("%d.%m.%Y", "%Y-%m-%d"):
+        try:
+            return datetime.datetime.strptime(s, f).date()
+        except ValueError:
+            pass
+    sys.exit(f"BAD_INPUT: „{key}“ трябва да е дата дд.мм.гггг, а е „{value}“")
+
+
+def mrz(d):
+    """The minimum wage at the date of assignment. Without that date only a сметка from the first year
+    of the table is accepted; later the assignment may be from the previous year, so the date is asked for."""
+    if d.get("vazlozhena_na"):
+        year = _date(d["vazlozhena_na"], "vazlozhena_na").year
+    elif d.get("date") and _date(d["date"], "date").year == min(MRZ):
+        year = min(MRZ)
+    else:
+        sys.exit("BAD_INPUT: няма „vazlozhena_na“ – датата на възлагане на експертизата (от постановлението или "
+                 "определението); по нея се определя ставката (чл. 24, ал. 1 от Наредба № Н-1/2023)")
+    if year not in MRZ:
+        sys.exit(f"BAD_INPUT: няма минимална работна заплата за {year} г. в таблицата MRZ (има за "
+                 f"{', '.join(map(str, sorted(MRZ)))} г.) – провери „vazlozhena_na“ или допълни таблицата")
+    return MRZ[year]
+
+
+def rate(d):
+    return mrz(d) * PERCENT / 100
+
+
 def apply_defaults(d):
     """Правило на експерта: часове труд = страниците на ЕПТЗ - 2 (напр. 6 стр. → 4 ч.);
     листа А4 = страниците на заключението – само екземплярът за възложителя (клиента), не всички
@@ -182,11 +220,12 @@ def staff_director():
 
 
 def compute(d):
-    labour = d.get("hours", 0) * RATE
+    r = rate(d)
+    labour = d.get("hours", 0) * r
     overhead = labour * 0.1
     cons = sum(d.get(k, 0) * PRICE[k] for k in ("a4_bw", "a4_color", "a3_bw"))
     cons += (1 if d.get("ogled") else 0) * PRICE["ogled"]
-    addons = d.get("hours_weekend", 0) * RATE * 0.5 + d.get("hours_holiday", 0) * RATE * 1 \
+    addons = d.get("hours_weekend", 0) * r * 0.5 + d.get("hours_holiday", 0) * r * 1 \
         + d.get("complex_addon", 0)
     return round(labour + overhead + cons + addons, 2)
 
@@ -208,6 +247,7 @@ def fill(d, xlsx_out):
         f"{d.get('expert_position') or DEFAULT_POSITION}"
     )
     ws["D11"] = d.get("hours", 0)
+    ws["E11"] = f"={PERCENT}%*{mrz(d)}"
     ws["D16"] = d.get("a4_bw", 0)
     ws["D17"] = d.get("a4_color", 0)
     ws["D18"] = d.get("a3_bw", 0)
@@ -291,7 +331,8 @@ def main():
         subprocess.run([soffice, "--headless", "--convert-to", "xls", "--outdir", tmp, x],
                        check=True, capture_output=True)
         shutil.move(os.path.join(tmp, os.path.splitext(os.path.basename(x))[0] + ".xls"), out)
-    print(f"✅ {out}  обща сума: {total:.2f} EUR — {amount_words(total)}")
+    print(f"✅ {out}  обща сума: {total:.2f} EUR – {amount_words(total)} "
+          f"Ставка: {PERCENT}% × {mrz(d):.2f} EUR = {rate(d):.2f} EUR/ч.")
 
 
 if __name__ == "__main__":

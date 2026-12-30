@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(SKILL, "scripts"))
 
 from docx import Document  # noqa: E402
 import openpyxl  # noqa: E402
-from build_smetka import amount_words, apply_defaults, compute, words  # noqa: E402
+from build_smetka import MRZ, amount_words, apply_defaults, compute, mrz, rate, words  # noqa: E402
 
 FIXTURE = os.path.join(HERE, "fixtures", "sample_report.md")  # synthetic, not a real case
 failures = []
@@ -230,8 +230,24 @@ def test_smetka():
     check(words(2021) == "две хиляди двадесет и едно", "2021 in words")
     check(amount_words(97.61) == "Деветдесет и седем евро и шестдесет и един евроцента.", "97.61 EUR in words")
     check(amount_words(1.01) == "Едно евро и един евроцент.", "1.01 EUR in words")
-    d = {"hours": 4, "a4_bw": 6, "ogled": False}
+    d = {"hours": 4, "a4_bw": 6, "ogled": False, "vazlozhena_na": "10.09.2026"}
     check(compute(d) == 97.61, f"total for 4 h + 6 sheets = 97.61 (got {compute(d)})")
+    d27 = dict(d, vazlozhena_na="01.01.2027")
+    check(compute(d27) == 103.74, f"assigned in 2027 → 660 EUR, total 103.74 (got {compute(d27)})")
+    form27 = {"hours": 4, "a4_bw": 2, "a4_color": 2, "a3_bw": 2, "ogled": True, "vazlozhena_na": "15.01.2027"}
+    check(compute(form27) == 106.04, "the directorate's 2027 form with its own numbers = 106.04")
+    check(mrz({"vazlozhena_na": "31.12.2026 г.", "date": "20.01.2027"}) == 620.2,
+          "assigned on 31.12.2026, сметка in 2027 → still 620,20 (чл. 24, ал. 1)")
+    check(mrz({"vazlozhena_na": "2027-01-01"}) == 660, "ISO date accepted")
+    check(mrz({"date": "30.12.2026"}) == 620.2, "сметка from 2026 without the date of assignment → 620,20")
+    for bad, why in (({"date": "05.01.2027"}, "2027 сметка without the date of assignment"), ({}, "no dates"),
+                     ({"vazlozhena_na": "05.01.2028"}, "a year missing from the table"),
+                     ({"vazlozhena_na": "януари"}, "not a date")):
+        try:
+            mrz(bad)
+            check(False, f"{why} → refused")
+        except SystemExit as e:
+            check(str(e).startswith("BAD_INPUT"), f"{why} → BAD_INPUT, no guessed rate")
     dd = apply_defaults({"pages": 6, "copies": 2})
     check(dd["hours"] == 4 and dd["a4_bw"] == 6, "pages 6, copies 2 → 4 h, 6 sheets (client's copy only)")
     check(apply_defaults({"pages": 6, "hours": 5})["hours"] == 5, "explicit hours win")
@@ -247,8 +263,9 @@ def test_smetka():
     import build_smetka
     ws = openpyxl.load_workbook(build_smetka.TEMPLATE).active
     formula = str(ws["E11"].value).lstrip("=").replace("%", "/100")
-    check(re.fullmatch(r"[0-9.*/ ]+", formula) and abs(eval(formula) - build_smetka.RATE) < 1e-9,  # noqa: S307
-          "the hourly rate in the script equals the formula in the template (E11)")
+    check(re.fullmatch(r"[0-9.*/ ]+", formula) and abs(eval(formula) - rate({"vazlozhena_na": f"01.01.{max(MRZ)}"})) < 1e-9,  # noqa: S307
+          "the newest hourly rate in the script equals the formula in the template (E11)")
+    check("екз" not in str(ws["A4"].value), "no „екз.№“ beside „рег.№“ – as in the 2027 form")
     tmp = tempfile.mkdtemp()
     data = dict(d, naznachil="разследващ полицай Тест", pri="Първо РУ – Плевен",
                 delo_no="1234/2025", po_opisa_na="РП – Плевен", izvarshena_ot="Иван Дъбов", expert_title="инспектор", izgotvil_short="И. Дъбов",
@@ -263,6 +280,7 @@ def test_smetka():
     check("1234/2025" in ws["A7"].value and "Първо РУ – Плевен" in ws["A7"].value, "A7 filled")
     check(ws["D11"].value == 4 and ws["D16"].value == 6 and ws["D19"].value == 0, "quantities filled")
     check("Деветдесет и седем евро" in ws["A30"].value, "total in words written")
+    check(ws["E11"].value == "=3.5%*620.2", "E11 follows the date of assignment, like the total in words")
     yellow = [c.coordinate for r in ws.iter_rows() for c in r
               if c.fill is not None and c.fill.fill_type and str(c.fill.fgColor.rgb).upper() == "FFFFFF00"]
     check(not yellow, f"yellow fill cleared {yellow}")

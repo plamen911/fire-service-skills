@@ -246,7 +246,9 @@ n8n (`_shared/scripts/obraztsi.py`, вид `eptz`); списъкът ѝ и ет�
 готовия .docx след последните корекции – в същото извикване като сборката:
 `soffice --headless --convert-to pdf --outdir /tmp/pdf ФАЙЛ.docx; pdfinfo /tmp/pdf/ФАЙЛ.pdf | grep Pages`
 (ако няма LibreOffice – попитай потребителя колко страници е заключението, не ги отгатвай). Подай `"pages"` в `smetka.json` — скриптът сам смята
-`hours` и `a4_bw`.
+`hours` и `a4_bw`. Подай и `"vazlozhena_na"` – датата на постановлението (определението): часовата ставка е 3,5 %
+от минималната работна заплата **към датата на възлагане** (чл. 24, ал. 1 от Наредба № Н-1/2023), не към датата на
+сметката – възложено през 2026 г. е по 620,20 €, от 01.01.2027 г. – по 660 €.
 
 ```bash
 python3 scripts/build_smetka.py smetka.json -o "/mnt/user-data/outputs/Smetka_....xlsx"
